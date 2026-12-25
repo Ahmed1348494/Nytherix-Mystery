@@ -6,6 +6,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -47,6 +49,17 @@ public final class NytherixMystery implements ModInitializer {
                     context.getSource().sendFeedback(() -> Text.literal(roundActive
                         ? "Nytherix Mystery | Round active | " + secondsLeft + " seconds left | Tagged: " + taggedPlayers.size()
                         : "Nytherix Mystery 0.3.0 | Ready | Use /nm start"), false);
+                    return Command.SINGLE_SUCCESS;
+                }))
+                .then(CommandManager.literal("role").executes(context -> {
+                    if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) {
+                        context.getSource().sendError(Text.literal("This command can only be used by a player."));
+                        return 0;
+                    }
+                    Role role = playerRoles.get(player.getUuid());
+                    player.sendMessage(Text.literal(role == null
+                        ? "Nytherix Mystery | You do not have an assigned role."
+                        : "Nytherix Mystery | Your role: " + role.name()), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("start").executes(context -> {
@@ -101,6 +114,17 @@ public final class NytherixMystery implements ModInitializer {
         for (ServerPlayerEntity player : players) {
             Role role = playerRoles.get(player.getUuid());
             player.sendMessage(Text.literal("Nytherix Mystery | Your role: " + role.name()), false);
+            if (role == Role.KILLER) {
+                player.getInventory().insertStack(new ItemStack(Items.STONE_SWORD));
+                player.sendMessage(Text.literal("Your role item: Stone Sword. Use normal Minecraft controls."), false);
+            } else if (role == Role.DETECTIVE) {
+                player.getInventory().insertStack(new ItemStack(Items.BOW));
+                player.getInventory().insertStack(new ItemStack(Items.ARROW, 8));
+                player.sendMessage(Text.literal("Your role items: Bow and 8 arrows. Use normal Minecraft controls."), false);
+            } else {
+                player.getInventory().insertStack(new ItemStack(Items.COMPASS));
+                player.sendMessage(Text.literal("Your role item: Compass. Stay alert and survive!"), false);
+            }
         }
         server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Roles have been assigned. Find clues and survive!"), false);
     }
