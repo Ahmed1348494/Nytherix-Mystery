@@ -1,31 +1,21 @@
 # Nytherix Mystery
 
-Christmas-themed Murder Mystery inspired minigame mod for Minecraft Java 1.21.11 + Fabric.
+Christmas-season social mystery / tag minigame mod for Minecraft Java 1.21.11 + Fabric.
 
-## Design decisions
-- Seasonal Christmas decoration belongs to the maps and lobby only.
-- Bots look like ordinary Minecraft players, each with a distinct configurable skin/name.
-- Round roles: Murderer, Sheriff, Innocent.
-- Bots are planned to navigate, hide, pursue, evade, and adapt to repeated encounters.
-- This repository is the source project; a compiled JAR is not provided until a build is run and tested.
+## Prototype 0.2.0
+- `/nm start` starts a three-minute round and spawns six named wandering NPCs.
+- `/nm status` displays round state and remaining time.
+- `/nm stop` ends the round.
+- NPCs use ordinary Minecraft villager appearances and names, not Christmas costumes.
+- Christmas decorations belong to future maps and lobby areas only.
 
-## Development status
-**0.1.0 — project foundation**
-
-This first commit establishes the Fabric mod project and command entry points. Bot AI, player-like rendered NPCs, maps, items, and the full round loop are planned development work, not implemented features yet.
+## Current limits
+This is an early prototype, not a complete MM2 recreation. NPCs currently use vanilla villager wandering AI. They do not yet have custom player skins, chase/hide/learning behaviors, role-specific logic, or tag detection. Map voting, a shop, and custom Christmas maps are not implemented yet.
 
 ## Build
-Requires JDK 21 and Gradle (or the included Gradle wrapper once added).
-
-```sh
-gradle build
-```
-
-The mod JAR will be in `build/libs/`.
+Requires JDK 21 and Gradle 8.14. Run `gradle build`; the JAR is generated in `build/libs/`. GitHub Actions builds on pushes and pull requests and uploads the JAR as an artifact.
 
 ## Commands
-- `/nm status` — show current development mod status.
-- `/nm start` and `/nm stop` — reserved for round control; currently report that the round engine is under development.
-
-## Bot appearance plan
-Bots will use normal player-style skins (not Christmas costumes). The future bot roster will support distinct names, skins, and behavior profiles.
+- `/nm start`
+- `/nm status`
+- `/nm stop`
