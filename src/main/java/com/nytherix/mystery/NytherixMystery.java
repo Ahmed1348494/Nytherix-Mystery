@@ -282,7 +282,7 @@ public final class NytherixMystery implements ModInitializer {
             if (playerRoles.get(killer.getUuid()) != Role.KILLER || taggedPlayers.contains(killer.getUuid())) continue;
             for (ServerPlayerEntity target : activePlayers) {
                 if (target == killer || taggedPlayers.contains(target.getUuid())) continue;
-                if (!playerRoles.containsKey(target.getUuid()) || killer.getWorld() != target.getWorld()) continue;
+                if (!playerRoles.containsKey(target.getUuid()) || findPlayerWorld(killer, server) != findPlayerWorld(target, server)) continue;
                 if (killer.squaredDistanceTo(target) <= 2.25) {
                     tagPlayer(target, server, "tagged by the killer");
                     checkRoundWinner(server);
