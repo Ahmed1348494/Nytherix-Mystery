@@ -62,6 +62,9 @@ public final class NytherixMystery implements ModInitializer {
     public void onInitialize() {
         LOGGER.info("Nytherix Mystery initialized.");
         ServerTickEvents.END_SERVER_TICK.register(NytherixMystery::tick);
+        // Round eliminations use proximity tagging; player damage is disabled during a round.
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+            !(roundActive && entity instanceof ServerPlayerEntity));
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (entity instanceof ServerPlayerEntity player && roundActive) {
                 if (currentServer != null) checkRoundWinner(currentServer);
@@ -273,7 +276,22 @@ public final class NytherixMystery implements ModInitializer {
             return;
         }
 
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+        // The killer tags other players by getting close; no damage action is used.
+        List<ServerPlayerEntity> activePlayers = new ArrayList<>(server.getPlayerManager().getPlayerList());
+        for (ServerPlayerEntity killer : activePlayers) {
+            if (playerRoles.get(killer.getUuid()) != Role.KILLER || taggedPlayers.contains(killer.getUuid())) continue;
+            for (ServerPlayerEntity target : activePlayers) {
+                if (target == killer || taggedPlayers.contains(target.getUuid())) continue;
+                if (!playerRoles.containsKey(target.getUuid()) || killer.getWorld() != target.getWorld()) continue;
+                if (killer.squaredDistanceTo(target) <= 2.25) {
+                    tagPlayer(target, server, "tagged by the killer");
+                    checkRoundWinner(server);
+                    if (!roundActive) return;
+                }
+            }
+        }
+
+        for (ServerPlayerEntity player : activePlayers) {
             if (taggedPlayers.contains(player.getUuid())) continue;
             if (playerRoles.get(player.getUuid()) == Role.KILLER) continue;
             for (ServerWorld world : server.getWorlds()) {
@@ -282,12 +300,7 @@ public final class NytherixMystery implements ModInitializer {
                     player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
                     bot.getNavigation().startMovingTo(player, 0.9);
                     if (bot.squaredDistanceTo(player) <= 2.25) {
-                        taggedPlayers.add(player.getUuid());
-                        previousGameModes.putIfAbsent(player.getUuid(), player.getGameMode());
-                        player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
-                        player.sendMessage(Text.literal("You were tagged! Wait for the next round."), false);
-                        server.getPlayerManager().broadcast(Text.literal(
-                            player.getName().getString() + " was tagged by a roaming NPC!"), false);
+                        tagPlayer(player, server, "tagged by a roaming NPC");
                         break;
                     }
                 }
@@ -307,6 +320,15 @@ public final class NytherixMystery implements ModInitializer {
         if (roundActive && secondsLeft <= 0) {
             finishRound(server, "Time is up! The innocent team wins!");
         }
+    }
+
+    private static void tagPlayer(ServerPlayerEntity player, MinecraftServer server, String reason) {
+        if (!taggedPlayers.add(player.getUuid())) return;
+        previousGameModes.putIfAbsent(player.getUuid(), player.getGameMode());
+        player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
+        player.sendMessage(Text.literal("You were tagged! Wait for the next round."), false);
+        server.getPlayerManager().broadcast(Text.literal(
+            player.getName().getString() + " was " + reason + "!"), false);
     }
 
     private static void checkRoundWinner(MinecraftServer server) {
@@ -372,14 +394,7 @@ public final class NytherixMystery implements ModInitializer {
         for (ServerPlayerEntity player : players) {
             Role role = playerRoles.get(player.getUuid());
             player.sendMessage(Text.literal("Nytherix Mystery | Your role: " + role.name()), false);
-            if (role == Role.KILLER) {
-                player.getInventory().insertStack(new ItemStack(Items.STONE_SWORD));
-            } else if (role == Role.DETECTIVE) {
-                player.getInventory().insertStack(new ItemStack(Items.BOW));
-                player.getInventory().insertStack(new ItemStack(Items.ARROW, 8));
-            } else {
-                player.getInventory().insertStack(new ItemStack(Items.COMPASS));
-            }
+            // Roles are identified by chat; rounds use proximity tags instead of weapons.
         }
         server.getPlayerManager().broadcast(Text.literal(
             "Nytherix Mystery | Roles assigned. The round is live!"), false);
