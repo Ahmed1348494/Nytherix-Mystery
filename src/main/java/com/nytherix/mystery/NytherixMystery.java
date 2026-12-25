@@ -41,6 +41,7 @@ public final class NytherixMystery implements ModInitializer {
     private static final Set<UUID> waitingPlayers = new LinkedHashSet<>();
     private static final Set<UUID> taggedPlayers = new HashSet<>();
     private static final Map<UUID, Role> playerRoles = new HashMap<>();
+    private static final Map<UUID, net.minecraft.world.GameMode> previousGameModes = new HashMap<>();
     private static final String[] BOT_NAMES = {
         "Alex_Pro", "ShadowFox", "NoahCraft", "PixelNinja", "EnderWolf", "BuilderMax"
     };
@@ -62,7 +63,7 @@ public final class NytherixMystery implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(NytherixMystery::tick);
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (entity instanceof ServerPlayerEntity player && roundActive) {
-                checkRoundWinner(player.getServer());
+                checkRoundWinner(((ServerWorld) player.getWorld()).getServer());
             }
         });
         ServerLifecycleEvents.SERVER_STARTED.register(NytherixMystery::loadLocations);
@@ -74,7 +75,7 @@ public final class NytherixMystery implements ModInitializer {
                         ? "Round active | " + secondsLeft + " seconds left"
                         : "Waiting players: " + waitingPlayers.size() + " | Countdown: " +
                             (countdown < 0 ? "off" : countdown + " seconds");
-                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.7.1 | " + state), false);
+                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.8.0 | " + state), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("lobby")
@@ -280,6 +281,8 @@ public final class NytherixMystery implements ModInitializer {
                     bot.getNavigation().startMovingTo(player, 0.9);
                     if (bot.squaredDistanceTo(player) <= 2.25) {
                         taggedPlayers.add(player.getUuid());
+                        previousGameModes.putIfAbsent(player.getUuid(), player.getGameMode());
+                        player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
                         player.sendMessage(Text.literal("You were tagged! Wait for the next round."), false);
                         server.getPlayerManager().broadcast(Text.literal(
                             player.getName().getString() + " was tagged by a roaming NPC!"), false);
@@ -415,6 +418,11 @@ public final class NytherixMystery implements ModInitializer {
         tickCounter = 0;
         taggedPlayers.clear();
         playerRoles.clear();
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            net.minecraft.world.GameMode oldMode = previousGameModes.remove(player.getUuid());
+            if (oldMode != null && player.getGameMode() != oldMode) player.changeGameMode(oldMode);
+        }
+        previousGameModes.clear();
         removeOldBots(server);
         if (lobbyPos != null && lobbyWorld != null) {
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
