@@ -1,28 +1,18 @@
 # Nytherix Mystery
 
-## Version 0.7.1
-- Lobby and arena positions are saved in the world save folder and restored when the server starts.
-- `/nm lobby set` and `/nm arena set` write the saved locations immediately, without waiting for server shutdown.
-- Built for Minecraft Java 1.21.11 with Fabric and Java 21.
+## Version 0.8.0 (development build)
+- Minecraft Java 1.21.11, Fabric Loader 0.18.4, Java 21.
+- Lobby and arena coordinates are saved immediately and restored when the server starts.
+- Queue countdown starts when at least two players are queued; it cancels if the queue drops below the minimum.
+- Roles are assigned at round start: Killer, Detective, and Innocent.
+- Killer receives a stone sword; Detective receives a bow and arrows; Innocents receive a compass.
+- Six named vanilla villager NPCs chase eligible runners and tag them by proximity.
+- Tagged players are moved to spectator mode until the round ends; their prior game mode is restored.
+- The round ends when the killer is eliminated, all runners are tagged/eliminated, or the timer expires.
+- Admin commands: `/nm status`, `/nm lobby set`, `/nm lobby join`, `/nm arena set`, `/nm queue join`, `/nm queue leave`, `/nm role`, `/nm start`, `/nm stop`.
 
-
-Christmas-season mystery / tag minigame mod for Minecraft Java 1.21.11 + Fabric.
-
-## Prototype 0.3.0
-- `/nm start` starts a three-minute round and spawns six named wandering NPC taggers.
-- NPCs use vanilla path navigation to move toward nearby players; touching distance tags a player without damage or weapons.
-- `/nm status` shows round time and number of tagged players.
-- `/nm stop` ends the round.
-- NPCs currently have ordinary villager models and distinct names, not custom player skins or Christmas costumes.
-- Christmas decorations are reserved for future maps and lobby areas only.
-
-## Current limits
-This is an early tag-mode prototype, not a complete MM2 recreation. NPCs use vanilla villager models and AI navigation. They do not yet have custom player skins, learned strategies, hiding behavior, player roles, map voting, a shop, or finished Christmas maps. The current gameplay is non-weapon tag: bots tag runners by proximity.
+## Current limitations
+This is still an early playable prototype, not a finished Murder Mystery 2 recreation. NPCs are vanilla villagers with names, not real player-model bots or custom skins. Advanced bot tactics, map voting, multiple finished maps, economy/shop, cosmetic skins, and full mobile-control testing are not implemented yet. A successful build confirms compilation only; in-game multiplayer behavior still needs testing.
 
 ## Build
-Requires JDK 21 and Gradle 8.14. Run `gradle build`; the JAR is generated in `build/libs/`. GitHub Actions builds on pushes and pull requests and uploads the JAR as an artifact.
-
-## Commands
-- `/nm start`
-- `/nm status`
-- `/nm stop`
+Requires JDK 21. Run `gradle build`; the mod JAR is generated in `build/libs/`. GitHub Actions builds the project and uploads the JAR artifact.
