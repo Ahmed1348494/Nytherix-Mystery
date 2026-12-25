@@ -93,14 +93,18 @@ public final class NytherixMystery implements ModInitializer {
         if (!roundActive) return;
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (taggedPlayers.contains(player.getUuid())) continue;
-            for (VillagerEntity bot : player.getWorld().getEntitiesByType(EntityType.VILLAGER, player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
-                bot.getNavigation().startMovingTo(player, 0.9);
-                if (bot.squaredDistanceTo(player) <= 2.25) {
-                    taggedPlayers.add(player.getUuid());
-                    player.sendMessage(Text.literal("You were tagged! Wait for the next round."), false);
-                    server.getPlayerManager().broadcast(Text.literal(player.getName().getString() + " was tagged by a roaming bot!"), false);
-                    break;
+            for (ServerWorld world : server.getWorlds()) {
+                if (!world.getPlayers().contains(player)) continue;
+                for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER, player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
+                    bot.getNavigation().startMovingTo(player, 0.9);
+                    if (bot.squaredDistanceTo(player) <= 2.25) {
+                        taggedPlayers.add(player.getUuid());
+                        player.sendMessage(Text.literal("You were tagged! Wait for the next round."), false);
+                        server.getPlayerManager().broadcast(Text.literal(player.getName().getString() + " was tagged by a roaming bot!"), false);
+                        break;
+                    }
                 }
+                break;
             }
         }
 
