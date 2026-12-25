@@ -2,6 +2,11 @@ package com.nytherix.mystery;
 
 import com.mojang.brigadier.Command;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.entity.EntityType;
@@ -19,6 +24,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 public final class NytherixMystery implements ModInitializer {
     public static final String MOD_ID = "nytherix_mystery";
@@ -49,6 +59,8 @@ public final class NytherixMystery implements ModInitializer {
     public void onInitialize() {
         LOGGER.info("Nytherix Mystery initialized.");
         ServerTickEvents.END_SERVER_TICK.register(NytherixMystery::tick);
+        ServerLifecycleEvents.SERVER_STARTED.register(NytherixMystery::loadLocations);
+        ServerLifecycleEvents.SERVER_STOPPING.register(NytherixMystery::saveLocations);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(CommandManager.literal("nm")
                 .then(CommandManager.literal("status").executes(context -> {
@@ -142,6 +154,63 @@ public final class NytherixMystery implements ModInitializer {
         );
     }
 
+
+    private static Path locationsFile(MinecraftServer server) {
+        return server.getSavePath(WorldSavePath.ROOT).resolve("nytherix-mystery.properties");
+    }
+
+    private static void saveLocations(MinecraftServer server) {
+        Properties properties = new Properties();
+        if (lobbyPos != null && lobbyWorld != null) {
+            properties.setProperty("lobby.dimension", lobbyWorld.getRegistryKey().getValue().toString());
+            properties.setProperty("lobby.pos", lobbyPos.getX() + "," + lobbyPos.getY() + "," + lobbyPos.getZ());
+        }
+        if (arenaPos != null && arenaWorld != null) {
+            properties.setProperty("arena.dimension", arenaWorld.getRegistryKey().getValue().toString());
+            properties.setProperty("arena.pos", arenaPos.getX() + "," + arenaPos.getY() + "," + arenaPos.getZ());
+        }
+        try {
+            Path file = locationsFile(server);
+            Files.createDirectories(file.getParent());
+            try (OutputStream output = Files.newOutputStream(file)) {
+                properties.store(output, "Nytherix Mystery saved locations");
+            }
+        } catch (IOException exception) {
+            LOGGER.error("Could not save Nytherix Mystery locations", exception);
+        }
+    }
+
+    private static void loadLocations(MinecraftServer server) {
+        Path file = locationsFile(server);
+        if (!Files.exists(file)) return;
+        Properties properties = new Properties();
+        try (InputStream input = Files.newInputStream(file)) {
+            properties.load(input);
+            lobbyWorld = readWorld(server, properties.getProperty("lobby.dimension"));
+            lobbyPos = readPos(properties.getProperty("lobby.pos"));
+            arenaWorld = readWorld(server, properties.getProperty("arena.dimension"));
+            arenaPos = readPos(properties.getProperty("arena.pos"));
+            if (lobbyWorld == null) lobbyPos = null;
+            if (arenaWorld == null) arenaPos = null;
+            LOGGER.info("Loaded Nytherix Mystery lobby and arena locations.");
+        } catch (IOException | IllegalArgumentException exception) {
+            LOGGER.error("Could not load Nytherix Mystery locations", exception);
+        }
+    }
+
+    private static ServerWorld readWorld(MinecraftServer server, String dimension) {
+        if (dimension == null) return null;
+        Identifier id = Identifier.tryParse(dimension);
+        if (id == null) return null;
+        return server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+    }
+
+    private static BlockPos readPos(String value) {
+        if (value == null) return null;
+        String[] parts = value.split(",");
+        if (parts.length != 3) return null;
+        return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+    }
 
     private static ServerWorld findPlayerWorld(ServerPlayerEntity player, MinecraftServer server) {
         for (ServerWorld world : server.getWorlds()) {
