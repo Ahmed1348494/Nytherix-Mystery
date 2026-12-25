@@ -68,7 +68,7 @@ public final class NytherixMystery implements ModInitializer {
                         ? "Round active | " + secondsLeft + " seconds left"
                         : "Waiting players: " + waitingPlayers.size() + " | Countdown: " +
                             (countdown < 0 ? "off" : countdown + " seconds");
-                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.6 | " + state), false);
+                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.7.1 | " + state), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("lobby")
@@ -79,6 +79,7 @@ public final class NytherixMystery implements ModInitializer {
                         }
                         lobbyPos = player.getBlockPos();
                         lobbyWorld = findPlayerWorld(player, context.getSource().getServer());
+                        saveLocations(context.getSource().getServer());
                         player.sendMessage(Text.literal("Nytherix Mystery | Lobby location saved."), false);
                         return Command.SINGLE_SUCCESS;
                     }))
@@ -102,6 +103,7 @@ public final class NytherixMystery implements ModInitializer {
                     if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
                     arenaPos = player.getBlockPos();
                     arenaWorld = findPlayerWorld(player, context.getSource().getServer());
+                    saveLocations(context.getSource().getServer());
                     player.sendMessage(Text.literal("Nytherix Mystery | Arena spawn saved."), false);
                     return Command.SINGLE_SUCCESS;
                 })))
