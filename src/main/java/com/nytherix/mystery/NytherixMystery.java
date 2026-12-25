@@ -34,6 +34,8 @@ public final class NytherixMystery implements ModInitializer {
     private static int secondsLeft = 0;
     private static int tickCounter = 0;
     private static boolean roundActive = false;
+    private static BlockPos lobbyPos = null;
+    private static ServerWorld lobbyWorld = null;
     private static final Set<UUID> taggedPlayers = new HashSet<>();
     private enum Role { KILLER, DETECTIVE, INNOCENT }
     private static final Map<UUID, Role> playerRoles = new HashMap<>();
@@ -51,6 +53,31 @@ public final class NytherixMystery implements ModInitializer {
                         : "Nytherix Mystery 0.3.0 | Ready | Use /nm start"), false);
                     return Command.SINGLE_SUCCESS;
                 }))
+                .then(CommandManager.literal("lobby")
+                    .then(CommandManager.literal("set").executes(context -> {
+                        if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) {
+                            context.getSource().sendError(Text.literal("Only a player can set the lobby."));
+                            return 0;
+                        }
+                        lobbyPos = player.getBlockPos();
+                        lobbyWorld = context.getSource().getWorld();
+                        context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery | Lobby location saved at " + lobbyPos.toShortString()), false);
+                        return Command.SINGLE_SUCCESS;
+                    }))
+                    .then(CommandManager.literal("join").executes(context -> {
+                        if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) {
+                            context.getSource().sendError(Text.literal("Only a player can join the lobby."));
+                            return 0;
+                        }
+                        if (lobbyPos == null || lobbyWorld == null) {
+                            context.getSource().sendError(Text.literal("Lobby is not set. Ask an admin to use /nm lobby set."));
+                            return 0;
+                        }
+                        player.teleport(lobbyWorld, lobbyPos.getX() + 0.5, lobbyPos.getY() + 1.0, lobbyPos.getZ() + 0.5, java.util.Set.of(), player.getYaw(), player.getPitch());
+                        player.sendMessage(Text.literal("Nytherix Mystery | Welcome to the lobby! Wait for the next round."), false);
+                        return Command.SINGLE_SUCCESS;
+                    }))
+                )
                 .then(CommandManager.literal("role").executes(context -> {
                     if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) {
                         context.getSource().sendError(Text.literal("This command can only be used by a player."));
