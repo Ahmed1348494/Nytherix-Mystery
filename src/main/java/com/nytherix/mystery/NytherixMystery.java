@@ -291,20 +291,30 @@ public final class NytherixMystery implements ModInitializer {
             }
         }
 
-        for (ServerPlayerEntity player : activePlayers) {
-            if (taggedPlayers.contains(player.getUuid())) continue;
-            if (playerRoles.get(player.getUuid()) == Role.KILLER) continue;
-            for (ServerWorld world : server.getWorlds()) {
-                if (!world.getPlayers().contains(player)) continue;
-                for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER,
-                    player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
-                    bot.getNavigation().startMovingTo(player, 0.9);
-                    if (bot.squaredDistanceTo(player) <= 2.25) {
-                        tagPlayer(player, server, "tagged by a roaming NPC");
-                        break;
+        // Each NPC chooses the nearest eligible player in its own world.
+        for (ServerWorld world : server.getWorlds()) {
+            for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER,
+                entity -> isOurBot(entity))) {
+                ServerPlayerEntity nearest = null;
+                double nearestDistance = Double.MAX_VALUE;
+                for (ServerPlayerEntity player : world.getPlayers()) {
+                    if (taggedPlayers.contains(player.getUuid())) continue;
+                    if (playerRoles.get(player.getUuid()) == Role.KILLER) continue;
+                    if (!playerRoles.containsKey(player.getUuid())) continue;
+                    double distance = bot.squaredDistanceTo(player);
+                    if (distance < nearestDistance) {
+                        nearestDistance = distance;
+                        nearest = player;
                     }
                 }
-                break;
+                if (nearest == null) continue;
+                if (nearestDistance <= 2.25) {
+                    tagPlayer(nearest, server, "tagged by a roaming NPC");
+                    checkRoundWinner(server);
+                    if (!roundActive) return;
+                } else {
+                    bot.getNavigation().startMovingTo(nearest, 0.9);
+                }
             }
         }
 
