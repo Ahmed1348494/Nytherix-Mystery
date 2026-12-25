@@ -8,6 +8,7 @@ import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
@@ -15,12 +16,18 @@ import net.minecraft.util.math.BlockPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
 public final class NytherixMystery implements ModInitializer {
     public static final String MOD_ID = "nytherix_mystery";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static int secondsLeft = 0;
     private static int tickCounter = 0;
     private static boolean roundActive = false;
+    private static final Set<UUID> taggedPlayers = new HashSet<>();
     private static final String[] BOT_NAMES = {"Alex_Pro", "ShadowFox", "NoahCraft", "PixelNinja", "EnderWolf", "BuilderMax"};
 
     @Override
@@ -31,8 +38,8 @@ public final class NytherixMystery implements ModInitializer {
             dispatcher.register(CommandManager.literal("nm")
                 .then(CommandManager.literal("status").executes(context -> {
                     context.getSource().sendFeedback(() -> Text.literal(roundActive
-                        ? "Nytherix Mystery | Round active | " + secondsLeft + " seconds left"
-                        : "Nytherix Mystery 0.2.0 | Ready | Use /nm start"), false);
+                        ? "Nytherix Mystery | Round active | " + secondsLeft + " seconds left | Tagged: " + taggedPlayers.size()
+                        : "Nytherix Mystery 0.3.0 | Ready | Use /nm start"), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("start").executes(context -> {
@@ -43,10 +50,11 @@ public final class NytherixMystery implements ModInitializer {
                     ServerWorld world = context.getSource().getWorld();
                     BlockPos origin = BlockPos.ofFloored(context.getSource().getPosition());
                     spawnBots(world, origin);
+                    taggedPlayers.clear();
                     roundActive = true;
                     secondsLeft = 180;
                     tickCounter = 0;
-                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery | Round started! Six named NPCs have joined. Round length: 3 minutes."), true);
+                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery | Round started! Six roaming NPC taggers joined. Stay away from them for 3 minutes!"), true);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("stop").executes(context -> {
@@ -56,6 +64,7 @@ public final class NytherixMystery implements ModInitializer {
                     }
                     roundActive = false;
                     secondsLeft = 0;
+                    taggedPlayers.clear();
                     context.getSource().getServer().getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Round stopped."), false);
                     return Command.SINGLE_SUCCESS;
                 }))
@@ -76,8 +85,26 @@ public final class NytherixMystery implements ModInitializer {
         }
     }
 
+    private static boolean isOurBot(VillagerEntity villager) {
+        return villager.getCustomName() != null && Arrays.asList(BOT_NAMES).contains(villager.getCustomName().getString());
+    }
+
     private static void tickRound(MinecraftServer server) {
         if (!roundActive) return;
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            if (taggedPlayers.contains(player.getUuid())) continue;
+            ServerWorld world = player.getServerWorld();
+            for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER, player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
+                bot.getNavigation().startMovingTo(player, 0.9);
+                if (bot.squaredDistanceTo(player) <= 2.25) {
+                    taggedPlayers.add(player.getUuid());
+                    player.sendMessage(Text.literal("You were tagged! Wait for the next round."), false);
+                    server.getPlayerManager().broadcast(Text.literal(player.getName().getString() + " was tagged by a roaming bot!"), false);
+                    break;
+                }
+            }
+        }
+
         tickCounter++;
         if (tickCounter < 20) return;
         tickCounter = 0;
@@ -85,9 +112,13 @@ public final class NytherixMystery implements ModInitializer {
         if (secondsLeft == 120 || secondsLeft == 60 || secondsLeft == 30 || secondsLeft == 10) {
             server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | " + secondsLeft + " seconds remaining!"), false);
         }
-        if (secondsLeft <= 0) {
+        int onlinePlayers = server.getPlayerManager().getPlayerList().size();
+        if (onlinePlayers > 0 && taggedPlayers.size() >= onlinePlayers) {
             roundActive = false;
-            server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Time is up! Round complete."), false);
+            server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | All players were tagged! The bots win."), false);
+        } else if (secondsLeft <= 0) {
+            roundActive = false;
+            server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Time is up! The runners win."), false);
         }
     }
 }
