@@ -1,8 +1,8 @@
 # Nytherix Mystery
 
-## Version 0.7.0
+## Version 0.7.1
 - Lobby and arena positions are saved in the world save folder and restored when the server starts.
-- `/nm lobby set` and `/nm arena set` update the saved locations immediately.
+- `/nm lobby set` and `/nm arena set` write the saved locations immediately, without waiting for server shutdown.
 - Built for Minecraft Java 1.21.11 with Fabric and Java 21.
 
 
