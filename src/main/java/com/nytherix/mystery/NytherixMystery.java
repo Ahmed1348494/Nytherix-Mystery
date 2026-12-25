@@ -66,7 +66,7 @@ public final class NytherixMystery implements ModInitializer {
                             return 0;
                         }
                         lobbyPos = player.getBlockPos();
-                        lobbyWorld = player.getServerWorld();
+                        lobbyWorld = findPlayerWorld(player, context.getSource().getServer());
                         player.sendMessage(Text.literal("Nytherix Mystery | Lobby location saved."), false);
                         return Command.SINGLE_SUCCESS;
                     }))
@@ -89,7 +89,7 @@ public final class NytherixMystery implements ModInitializer {
                 .then(CommandManager.literal("arena").then(CommandManager.literal("set").executes(context -> {
                     if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
                     arenaPos = player.getBlockPos();
-                    arenaWorld = player.getServerWorld();
+                    arenaWorld = findPlayerWorld(player, context.getSource().getServer());
                     player.sendMessage(Text.literal("Nytherix Mystery | Arena spawn saved."), false);
                     return Command.SINGLE_SUCCESS;
                 })))
@@ -140,6 +140,14 @@ public final class NytherixMystery implements ModInitializer {
                 }))
             )
         );
+    }
+
+
+    private static ServerWorld findPlayerWorld(ServerPlayerEntity player, MinecraftServer server) {
+        for (ServerWorld world : server.getWorlds()) {
+            if (world.getPlayers().contains(player)) return world;
+        }
+        return server.getOverworld();
     }
 
     private static void teleport(ServerPlayerEntity player, ServerWorld world, BlockPos pos) {
@@ -234,7 +242,7 @@ public final class NytherixMystery implements ModInitializer {
         }
 
         ServerWorld world = arenaWorld != null ? arenaWorld :
-            (lobbyWorld != null ? lobbyWorld : players.get(0).getServerWorld());
+            (lobbyWorld != null ? lobbyWorld : findPlayerWorld(players.get(0), server));
         BlockPos origin = arenaPos != null ? arenaPos :
             (lobbyPos != null ? lobbyPos : players.get(0).getBlockPos());
 
