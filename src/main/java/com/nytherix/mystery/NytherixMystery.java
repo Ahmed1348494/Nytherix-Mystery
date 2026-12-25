@@ -93,8 +93,7 @@ public final class NytherixMystery implements ModInitializer {
         if (!roundActive) return;
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (taggedPlayers.contains(player.getUuid())) continue;
-            ServerWorld world = player.getServerWorld();
-            for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER, player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
+            for (VillagerEntity bot : player.getWorld().getEntitiesByType(EntityType.VILLAGER, player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
                 bot.getNavigation().startMovingTo(player, 0.9);
                 if (bot.squaredDistanceTo(player) <= 2.25) {
                     taggedPlayers.add(player.getUuid());
