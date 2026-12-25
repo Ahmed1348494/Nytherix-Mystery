@@ -9,6 +9,7 @@
 - Six named vanilla villager NPCs choose the nearest eligible runner in their world, follow that target, and tag by proximity.
 - Tagged players are moved to spectator mode until the round ends; their prior game mode is restored.
 - Disconnecting players are immediately removed from the queue and active round state; win conditions are recalculated so a disconnected role cannot stall a round.
+- If the server shuts down during a round, connected players' previous game modes are restored and round NPCs are cleaned up before locations are saved.
 - The round ends when the killer is tagged, all runners are tagged, or the timer expires.
 - Operator-only commands: `/nm lobby set`, `/nm arena set`, `/nm start`, `/nm stop`. Player commands: `/nm status`, `/nm lobby join`, `/nm queue join`, `/nm queue leave`, `/nm role`.
 
