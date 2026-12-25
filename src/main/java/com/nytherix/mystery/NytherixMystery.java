@@ -84,7 +84,11 @@ public final class NytherixMystery implements ModInitializer {
             if (roundActive) checkRoundWinner(server);
         });
         ServerLifecycleEvents.SERVER_STARTED.register(NytherixMystery::loadLocations);
-        ServerLifecycleEvents.SERVER_STOPPING.register(NytherixMystery::saveLocations);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            // Restore connected players and clear round entities if the server shuts down mid-round.
+            if (roundActive) finishRound(server, "Server is shutting down. Round safely closed.");
+            saveLocations(server);
+        });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(CommandManager.literal("nm")
                 .then(CommandManager.literal("status").executes(context -> {
