@@ -94,7 +94,7 @@ public final class NytherixMystery implements ModInitializer {
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("lobby")
-                    .then(CommandManager.literal("set").requires(source -> source.hasPermissionLevel(2)).executes(context -> {
+                    .then(CommandManager.literal("set").requires(source -> source.getEntity() == null || (source.getEntity() instanceof ServerPlayerEntity player && source.getServer().getPlayerManager().isOperator(player.getGameProfile()))).executes(context -> {
                         if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) {
                             context.getSource().sendError(Text.literal("Only a player can set the lobby."));
                             return 0;
@@ -121,7 +121,7 @@ public final class NytherixMystery implements ModInitializer {
                         return Command.SINGLE_SUCCESS;
                     }))
                 )
-                .then(CommandManager.literal("arena").then(CommandManager.literal("set").requires(source -> source.hasPermissionLevel(2)).executes(context -> {
+                .then(CommandManager.literal("arena").then(CommandManager.literal("set").requires(source -> source.getEntity() == null || (source.getEntity() instanceof ServerPlayerEntity player && source.getServer().getPlayerManager().isOperator(player.getGameProfile()))).executes(context -> {
                     if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
                     arenaPos = player.getBlockPos();
                     arenaWorld = findPlayerWorld(player, context.getSource().getServer());
@@ -155,7 +155,7 @@ public final class NytherixMystery implements ModInitializer {
                         : "Nytherix Mystery | Your role: " + role.name()), false);
                     return Command.SINGLE_SUCCESS;
                 }))
-                .then(CommandManager.literal("start").requires(source -> source.hasPermissionLevel(2)).executes(context -> {
+                .then(CommandManager.literal("start").requires(source -> source.getEntity() == null || (source.getEntity() instanceof ServerPlayerEntity player && source.getServer().getPlayerManager().isOperator(player.getGameProfile()))).executes(context -> {
                     if (roundActive) {
                         context.getSource().sendError(Text.literal("A round is already running."));
                         return 0;
@@ -166,7 +166,7 @@ public final class NytherixMystery implements ModInitializer {
                     startRound(context.getSource().getServer());
                     return Command.SINGLE_SUCCESS;
                 }))
-                .then(CommandManager.literal("stop").requires(source -> source.hasPermissionLevel(2)).executes(context -> {
+                .then(CommandManager.literal("stop").requires(source -> source.getEntity() == null || (source.getEntity() instanceof ServerPlayerEntity player && source.getServer().getPlayerManager().isOperator(player.getGameProfile()))).executes(context -> {
                     if (!roundActive) {
                         context.getSource().sendError(Text.literal("There is no active round."));
                         return 0;
