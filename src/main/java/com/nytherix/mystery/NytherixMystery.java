@@ -79,7 +79,7 @@ public final class NytherixMystery implements ModInitializer {
                         ? "Round active | " + secondsLeft + " seconds left"
                         : "Waiting players: " + waitingPlayers.size() + " | Countdown: " +
                             (countdown < 0 ? "off" : countdown + " seconds");
-                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.8.1 | " + state), false);
+                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.8.2 | " + state), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("lobby")
