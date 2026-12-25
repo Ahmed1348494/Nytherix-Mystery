@@ -1,5 +1,11 @@
 # Nytherix Mystery
 
+## Version 0.7.0
+- Lobby and arena positions are saved in the world save folder and restored when the server starts.
+- `/nm lobby set` and `/nm arena set` update the saved locations immediately.
+- Built for Minecraft Java 1.21.11 with Fabric and Java 21.
+
+
 Christmas-season mystery / tag minigame mod for Minecraft Java 1.21.11 + Fabric.
 
 ## Prototype 0.3.0
