@@ -46,6 +46,7 @@ public final class NytherixMystery implements ModInitializer {
         "Alex_Pro", "ShadowFox", "NoahCraft", "PixelNinja", "EnderWolf", "BuilderMax"
     };
 
+    private static MinecraftServer currentServer;
     private static int tickCounter = 0;
     private static int secondsLeft = 0;
     private static int countdown = -1;
@@ -63,7 +64,7 @@ public final class NytherixMystery implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(NytherixMystery::tick);
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (entity instanceof ServerPlayerEntity player && roundActive) {
-                checkRoundWinner(((ServerWorld) player.getWorld()).getServer());
+                if (currentServer != null) checkRoundWinner(currentServer);
             }
         });
         ServerLifecycleEvents.SERVER_STARTED.register(NytherixMystery::loadLocations);
@@ -243,6 +244,7 @@ public final class NytherixMystery implements ModInitializer {
     }
 
     private static void tick(MinecraftServer server) {
+        currentServer = server;
         if (!roundActive) {
             List<ServerPlayerEntity> queued = getQueuedPlayers(server);
             if (queued.size() >= MIN_PLAYERS) {
