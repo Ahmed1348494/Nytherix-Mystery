@@ -8,6 +8,7 @@ import net.minecraft.registry.RegistryKeys;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
@@ -59,6 +60,11 @@ public final class NytherixMystery implements ModInitializer {
     public void onInitialize() {
         LOGGER.info("Nytherix Mystery initialized.");
         ServerTickEvents.END_SERVER_TICK.register(NytherixMystery::tick);
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
+            if (entity instanceof ServerPlayerEntity player && roundActive) {
+                checkRoundWinner(player.getServer());
+            }
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(NytherixMystery::loadLocations);
         ServerLifecycleEvents.SERVER_STOPPING.register(NytherixMystery::saveLocations);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -266,6 +272,7 @@ public final class NytherixMystery implements ModInitializer {
 
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (taggedPlayers.contains(player.getUuid())) continue;
+            if (playerRoles.get(player.getUuid()) == Role.KILLER) continue;
             for (ServerWorld world : server.getWorlds()) {
                 if (!world.getPlayers().contains(player)) continue;
                 for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER,
@@ -291,14 +298,26 @@ public final class NytherixMystery implements ModInitializer {
             server.getPlayerManager().broadcast(Text.literal(
                 "Nytherix Mystery | " + secondsLeft + " seconds remaining!"), false);
         }
-        int activePlayers = 0;
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            if (playerRoles.containsKey(player.getUuid())) activePlayers++;
+        checkRoundWinner(server);
+        if (roundActive && secondsLeft <= 0) {
+            finishRound(server, "Time is up! The innocent team wins!");
         }
-        if (activePlayers > 0 && taggedPlayers.size() >= activePlayers) {
-            finishRound(server, "All runners were tagged. The NPC team wins!");
-        } else if (secondsLeft <= 0) {
-            finishRound(server, "Time is up! The runners win!");
+    }
+
+    private static void checkRoundWinner(MinecraftServer server) {
+        if (!roundActive) return;
+        boolean killerAlive = false;
+        boolean runnersAlive = false;
+        for (Map.Entry<UUID, Role> entry : playerRoles.entrySet()) {
+            ServerPlayerEntity player = server.getPlayerManager().getPlayer(entry.getKey());
+            if (player == null || !player.isAlive() || taggedPlayers.contains(entry.getKey())) continue;
+            if (entry.getValue() == Role.KILLER) killerAlive = true;
+            else runnersAlive = true;
+        }
+        if (!killerAlive) {
+            finishRound(server, "The killer is out! The innocent team wins!");
+        } else if (!runnersAlive) {
+            finishRound(server, "No innocents remain! The killer wins!");
         }
     }
 
