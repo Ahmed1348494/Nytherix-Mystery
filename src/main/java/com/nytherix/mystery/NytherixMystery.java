@@ -17,7 +17,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,6 +33,8 @@ public final class NytherixMystery implements ModInitializer {
     private static int tickCounter = 0;
     private static boolean roundActive = false;
     private static final Set<UUID> taggedPlayers = new HashSet<>();
+    private enum Role { KILLER, DETECTIVE, INNOCENT }
+    private static final Map<UUID, Role> playerRoles = new HashMap<>();
     private static final String[] BOT_NAMES = {"Alex_Pro", "ShadowFox", "NoahCraft", "PixelNinja", "EnderWolf", "BuilderMax"};
 
     @Override
@@ -51,6 +58,7 @@ public final class NytherixMystery implements ModInitializer {
                     BlockPos origin = BlockPos.ofFloored(context.getSource().getPosition());
                     spawnBots(world, origin);
                     taggedPlayers.clear();
+                    assignPlayerRoles(context.getSource().getServer());
                     roundActive = true;
                     secondsLeft = 180;
                     tickCounter = 0;
@@ -65,11 +73,36 @@ public final class NytherixMystery implements ModInitializer {
                     roundActive = false;
                     secondsLeft = 0;
                     taggedPlayers.clear();
+                    playerRoles.clear();
                     context.getSource().getServer().getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Round stopped."), false);
                     return Command.SINGLE_SUCCESS;
                 }))
             )
         );
+    }
+
+    private static void assignPlayerRoles(MinecraftServer server) {
+        playerRoles.clear();
+        List<ServerPlayerEntity> players = new ArrayList<>(server.getPlayerManager().getPlayerList());
+        Collections.shuffle(players);
+        if (players.isEmpty()) return;
+
+        if (players.size() >= 2) {
+            playerRoles.put(players.get(0).getUuid(), Role.KILLER);
+            playerRoles.put(players.get(1).getUuid(), Role.DETECTIVE);
+            for (int i = 2; i < players.size(); i++) {
+                playerRoles.put(players.get(i).getUuid(), Role.INNOCENT);
+            }
+        } else {
+            // Solo testing: the human player is the detective while NPCs act as chasers.
+            playerRoles.put(players.get(0).getUuid(), Role.DETECTIVE);
+        }
+
+        for (ServerPlayerEntity player : players) {
+            Role role = playerRoles.get(player.getUuid());
+            player.sendMessage(Text.literal("Nytherix Mystery | Your role: " + role.name()), false);
+        }
+        server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Roles have been assigned. Find clues and survive!"), false);
     }
 
     private static void spawnBots(ServerWorld world, BlockPos origin) {
@@ -118,9 +151,11 @@ public final class NytherixMystery implements ModInitializer {
         int onlinePlayers = server.getPlayerManager().getPlayerList().size();
         if (onlinePlayers > 0 && taggedPlayers.size() >= onlinePlayers) {
             roundActive = false;
+            playerRoles.clear();
             server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | All players were tagged! The bots win."), false);
         } else if (secondsLeft <= 0) {
             roundActive = false;
+            playerRoles.clear();
             server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Time is up! The runners win."), false);
         }
     }
