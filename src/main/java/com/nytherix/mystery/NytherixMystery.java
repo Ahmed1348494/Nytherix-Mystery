@@ -73,7 +73,7 @@ public final class NytherixMystery implements ModInitializer {
                             context.getSource().sendError(Text.literal("Lobby is not set. Ask an admin to use /nm lobby set."));
                             return 0;
                         }
-                        player.teleport(lobbyWorld, lobbyPos.getX() + 0.5, lobbyPos.getY() + 1.0, lobbyPos.getZ() + 0.5, java.util.Set.of(), player.getYaw(), player.getPitch());
+                        player.teleport(lobbyWorld, lobbyPos.getX() + 0.5, lobbyPos.getY() + 1.0, lobbyPos.getZ() + 0.5, java.util.Set.of(), player.getYaw(), player.getPitch(), false);
                         player.sendMessage(Text.literal("Nytherix Mystery | Welcome to the lobby! Wait for the next round."), false);
                         return Command.SINGLE_SUCCESS;
                     }))
