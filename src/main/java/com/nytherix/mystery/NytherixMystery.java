@@ -6,9 +6,9 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.command.CommandManager;
@@ -18,39 +18,45 @@ import net.minecraft.util.math.BlockPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Arrays;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 public final class NytherixMystery implements ModInitializer {
     public static final String MOD_ID = "nytherix_mystery";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-    private static int secondsLeft = 0;
-    private static int tickCounter = 0;
-    private static boolean roundActive = false;
-    private static BlockPos lobbyPos = null;
-    private static ServerWorld lobbyWorld = null;
+
+    private static final int MIN_PLAYERS = 2;
+    private static final int COUNTDOWN_SECONDS = 15;
+    private static final int ROUND_SECONDS = 180;
+    private static final Set<UUID> waitingPlayers = new LinkedHashSet<>();
     private static final Set<UUID> taggedPlayers = new HashSet<>();
-    private enum Role { KILLER, DETECTIVE, INNOCENT }
     private static final Map<UUID, Role> playerRoles = new HashMap<>();
-    private static final String[] BOT_NAMES = {"Alex_Pro", "ShadowFox", "NoahCraft", "PixelNinja", "EnderWolf", "BuilderMax"};
+    private static final String[] BOT_NAMES = {
+        "Alex_Pro", "ShadowFox", "NoahCraft", "PixelNinja", "EnderWolf", "BuilderMax"
+    };
+
+    private static int tickCounter = 0;
+    private static int secondsLeft = 0;
+    private static int countdown = -1;
+    private static boolean roundActive = false;
+    private static BlockPos lobbyPos;
+    private static ServerWorld lobbyWorld;
+    private static BlockPos arenaPos;
+    private static ServerWorld arenaWorld;
+
+    private enum Role { KILLER, DETECTIVE, INNOCENT }
 
     @Override
     public void onInitialize() {
         LOGGER.info("Nytherix Mystery initialized.");
-        ServerTickEvents.END_SERVER_TICK.register(NytherixMystery::tickRound);
+        ServerTickEvents.END_SERVER_TICK.register(NytherixMystery::tick);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(CommandManager.literal("nm")
                 .then(CommandManager.literal("status").executes(context -> {
-                    context.getSource().sendFeedback(() -> Text.literal(roundActive
-                        ? "Nytherix Mystery | Round active | " + secondsLeft + " seconds left | Tagged: " + taggedPlayers.size()
-                        : "Nytherix Mystery 0.3.0 | Ready | Use /nm start"), false);
+                    String state = roundActive
+                        ? "Round active | " + secondsLeft + " seconds left"
+                        : "Waiting players: " + waitingPlayers.size() + " | Countdown: " +
+                            (countdown < 0 ? "off" : countdown + " seconds");
+                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.6 | " + state), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("lobby")
@@ -60,32 +66,56 @@ public final class NytherixMystery implements ModInitializer {
                             return 0;
                         }
                         lobbyPos = player.getBlockPos();
-                        lobbyWorld = context.getSource().getWorld();
-                        context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery | Lobby location saved at " + lobbyPos.toShortString()), false);
+                        lobbyWorld = player.getServerWorld();
+                        player.sendMessage(Text.literal("Nytherix Mystery | Lobby location saved."), false);
                         return Command.SINGLE_SUCCESS;
                     }))
                     .then(CommandManager.literal("join").executes(context -> {
-                        if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) {
-                            context.getSource().sendError(Text.literal("Only a player can join the lobby."));
-                            return 0;
-                        }
+                        if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
                         if (lobbyPos == null || lobbyWorld == null) {
-                            context.getSource().sendError(Text.literal("Lobby is not set. Ask an admin to use /nm lobby set."));
+                            player.sendMessage(Text.literal("Lobby is not set. Ask an admin to use /nm lobby set."), false);
                             return 0;
                         }
-                        player.teleport(lobbyWorld, lobbyPos.getX() + 0.5, lobbyPos.getY() + 1.0, lobbyPos.getZ() + 0.5, java.util.Set.of(), player.getYaw(), player.getPitch(), false);
-                        player.sendMessage(Text.literal("Nytherix Mystery | Welcome to the lobby! Wait for the next round."), false);
+                        if (roundActive) {
+                            player.sendMessage(Text.literal("A round is active. Join after it ends."), false);
+                            return 0;
+                        }
+                        teleport(player, lobbyWorld, lobbyPos);
+                        waitingPlayers.add(player.getUuid());
+                        player.sendMessage(Text.literal("You joined the queue. Waiting players: " + waitingPlayers.size()), false);
+                        return Command.SINGLE_SUCCESS;
+                    }))
+                )
+                .then(CommandManager.literal("arena").then(CommandManager.literal("set").executes(context -> {
+                    if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
+                    arenaPos = player.getBlockPos();
+                    arenaWorld = player.getServerWorld();
+                    player.sendMessage(Text.literal("Nytherix Mystery | Arena spawn saved."), false);
+                    return Command.SINGLE_SUCCESS;
+                })))
+                .then(CommandManager.literal("queue")
+                    .then(CommandManager.literal("join").executes(context -> {
+                        if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
+                        if (roundActive) {
+                            player.sendMessage(Text.literal("A round is already active."), false);
+                            return 0;
+                        }
+                        waitingPlayers.add(player.getUuid());
+                        player.sendMessage(Text.literal("You joined the next-round queue."), false);
+                        return Command.SINGLE_SUCCESS;
+                    }))
+                    .then(CommandManager.literal("leave").executes(context -> {
+                        if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
+                        waitingPlayers.remove(player.getUuid());
+                        player.sendMessage(Text.literal("You left the queue."), false);
                         return Command.SINGLE_SUCCESS;
                     }))
                 )
                 .then(CommandManager.literal("role").executes(context -> {
-                    if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) {
-                        context.getSource().sendError(Text.literal("This command can only be used by a player."));
-                        return 0;
-                    }
+                    if (!(context.getSource().getEntity() instanceof ServerPlayerEntity player)) return 0;
                     Role role = playerRoles.get(player.getUuid());
                     player.sendMessage(Text.literal(role == null
-                        ? "Nytherix Mystery | You do not have an assigned role."
+                        ? "Nytherix Mystery | No role assigned."
                         : "Nytherix Mystery | Your role: " + role.name()), false);
                     return Command.SINGLE_SUCCESS;
                 }))
@@ -94,15 +124,10 @@ public final class NytherixMystery implements ModInitializer {
                         context.getSource().sendError(Text.literal("A round is already running."));
                         return 0;
                     }
-                    ServerWorld world = context.getSource().getWorld();
-                    BlockPos origin = BlockPos.ofFloored(context.getSource().getPosition());
-                    spawnBots(world, origin);
-                    taggedPlayers.clear();
-                    assignPlayerRoles(context.getSource().getServer());
-                    roundActive = true;
-                    secondsLeft = 180;
-                    tickCounter = 0;
-                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery | Round started! Six roaming NPC taggers joined. Stay away from them for 3 minutes!"), true);
+                    for (ServerPlayerEntity player : context.getSource().getServer().getPlayerManager().getPlayerList()) {
+                        waitingPlayers.add(player.getUuid());
+                    }
+                    startRound(context.getSource().getServer());
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("stop").executes(context -> {
@@ -110,81 +135,68 @@ public final class NytherixMystery implements ModInitializer {
                         context.getSource().sendError(Text.literal("There is no active round."));
                         return 0;
                     }
-                    roundActive = false;
-                    secondsLeft = 0;
-                    taggedPlayers.clear();
-                    playerRoles.clear();
-                    context.getSource().getServer().getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Round stopped."), false);
+                    finishRound(context.getSource().getServer(), "Round stopped by an admin.");
                     return Command.SINGLE_SUCCESS;
                 }))
             )
         );
     }
 
-    private static void assignPlayerRoles(MinecraftServer server) {
-        playerRoles.clear();
-        List<ServerPlayerEntity> players = new ArrayList<>(server.getPlayerManager().getPlayerList());
-        Collections.shuffle(players);
-        if (players.isEmpty()) return;
-
-        if (players.size() >= 2) {
-            playerRoles.put(players.get(0).getUuid(), Role.KILLER);
-            playerRoles.put(players.get(1).getUuid(), Role.DETECTIVE);
-            for (int i = 2; i < players.size(); i++) {
-                playerRoles.put(players.get(i).getUuid(), Role.INNOCENT);
-            }
-        } else {
-            // Solo testing: the human player is the detective while NPCs act as chasers.
-            playerRoles.put(players.get(0).getUuid(), Role.DETECTIVE);
-        }
-
-        for (ServerPlayerEntity player : players) {
-            Role role = playerRoles.get(player.getUuid());
-            player.sendMessage(Text.literal("Nytherix Mystery | Your role: " + role.name()), false);
-            if (role == Role.KILLER) {
-                player.getInventory().insertStack(new ItemStack(Items.STONE_SWORD));
-                player.sendMessage(Text.literal("Your role item: Stone Sword. Use normal Minecraft controls."), false);
-            } else if (role == Role.DETECTIVE) {
-                player.getInventory().insertStack(new ItemStack(Items.BOW));
-                player.getInventory().insertStack(new ItemStack(Items.ARROW, 8));
-                player.sendMessage(Text.literal("Your role items: Bow and 8 arrows. Use normal Minecraft controls."), false);
-            } else {
-                player.getInventory().insertStack(new ItemStack(Items.COMPASS));
-                player.sendMessage(Text.literal("Your role item: Compass. Stay alert and survive!"), false);
-            }
-        }
-        server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Roles have been assigned. Find clues and survive!"), false);
+    private static void teleport(ServerPlayerEntity player, ServerWorld world, BlockPos pos) {
+        player.teleport(world, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,
+            Set.of(), player.getYaw(), player.getPitch(), false);
     }
 
-    private static void spawnBots(ServerWorld world, BlockPos origin) {
-        for (int i = 0; i < BOT_NAMES.length; i++) {
-            int dx = (i % 3) * 2 - 2;
-            int dz = (i / 3) * 3 + 2;
-            VillagerEntity bot = EntityType.VILLAGER.spawn(world, origin.add(dx, 0, dz), SpawnReason.COMMAND);
-            if (bot != null) {
-                bot.setCustomName(Text.literal(BOT_NAMES[i]));
-                bot.setCustomNameVisible(true);
-                bot.setPersistent();
-            }
+    private static List<ServerPlayerEntity> getQueuedPlayers(MinecraftServer server) {
+        waitingPlayers.removeIf(uuid -> server.getPlayerManager().getPlayer(uuid) == null);
+        List<ServerPlayerEntity> players = new ArrayList<>();
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            if (waitingPlayers.contains(player.getUuid())) players.add(player);
         }
+        return players;
     }
 
-    private static boolean isOurBot(VillagerEntity villager) {
-        return villager.getCustomName() != null && Arrays.asList(BOT_NAMES).contains(villager.getCustomName().getString());
-    }
+    private static void tick(MinecraftServer server) {
+        if (!roundActive) {
+            List<ServerPlayerEntity> queued = getQueuedPlayers(server);
+            if (queued.size() >= MIN_PLAYERS) {
+                if (countdown < 0) {
+                    countdown = COUNTDOWN_SECONDS;
+                    tickCounter = 0;
+                    server.getPlayerManager().broadcast(Text.literal(
+                        "Nytherix Mystery | Enough players! Round starts in " + COUNTDOWN_SECONDS + " seconds."), false);
+                }
+                tickCounter++;
+                if (tickCounter >= 20) {
+                    tickCounter = 0;
+                    countdown--;
+                    if (countdown > 0 && (countdown <= 5 || countdown == 10)) {
+                        server.getPlayerManager().broadcast(Text.literal(
+                            "Nytherix Mystery | Starting in " + countdown + "..."), false);
+                    }
+                    if (countdown <= 0) startRound(server);
+                }
+            } else if (countdown >= 0) {
+                countdown = -1;
+                tickCounter = 0;
+                server.getPlayerManager().broadcast(Text.literal(
+                    "Nytherix Mystery | Countdown cancelled. Waiting for more players."), false);
+            }
+            return;
+        }
 
-    private static void tickRound(MinecraftServer server) {
-        if (!roundActive) return;
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (taggedPlayers.contains(player.getUuid())) continue;
             for (ServerWorld world : server.getWorlds()) {
                 if (!world.getPlayers().contains(player)) continue;
-                for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER, player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
+                for (VillagerEntity bot : world.getEntitiesByType(EntityType.VILLAGER,
+                    player.getBoundingBox().expand(32.0), NytherixMystery::isOurBot)) {
                     bot.getNavigation().startMovingTo(player, 0.9);
                     if (bot.squaredDistanceTo(player) <= 2.25) {
                         taggedPlayers.add(player.getUuid());
                         player.sendMessage(Text.literal("You were tagged! Wait for the next round."), false);
-                        server.getPlayerManager().broadcast(Text.literal(player.getName().getString() + " was tagged by a roaming bot!"), false);
+                        server.getPlayerManager().broadcast(Text.literal(
+                            player.getName().getString() + " was tagged by a roaming NPC!"), false);
                         break;
                     }
                 }
@@ -197,17 +209,120 @@ public final class NytherixMystery implements ModInitializer {
         tickCounter = 0;
         secondsLeft--;
         if (secondsLeft == 120 || secondsLeft == 60 || secondsLeft == 30 || secondsLeft == 10) {
-            server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | " + secondsLeft + " seconds remaining!"), false);
+            server.getPlayerManager().broadcast(Text.literal(
+                "Nytherix Mystery | " + secondsLeft + " seconds remaining!"), false);
         }
-        int onlinePlayers = server.getPlayerManager().getPlayerList().size();
-        if (onlinePlayers > 0 && taggedPlayers.size() >= onlinePlayers) {
-            roundActive = false;
-            playerRoles.clear();
-            server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | All players were tagged! The bots win."), false);
+        int activePlayers = 0;
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            if (playerRoles.containsKey(player.getUuid())) activePlayers++;
+        }
+        if (activePlayers > 0 && taggedPlayers.size() >= activePlayers) {
+            finishRound(server, "All runners were tagged. The NPC team wins!");
         } else if (secondsLeft <= 0) {
-            roundActive = false;
-            playerRoles.clear();
-            server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | Time is up! The runners win."), false);
+            finishRound(server, "Time is up! The runners win!");
         }
+    }
+
+    private static void startRound(MinecraftServer server) {
+        if (roundActive) return;
+        List<ServerPlayerEntity> players = getQueuedPlayers(server);
+        if (players.size() < MIN_PLAYERS) {
+            countdown = -1;
+            server.getPlayerManager().broadcast(Text.literal(
+                "Nytherix Mystery | Need at least " + MIN_PLAYERS + " players to start."), false);
+            return;
+        }
+
+        ServerWorld world = arenaWorld != null ? arenaWorld :
+            (lobbyWorld != null ? lobbyWorld : players.get(0).getServerWorld());
+        BlockPos origin = arenaPos != null ? arenaPos :
+            (lobbyPos != null ? lobbyPos : players.get(0).getBlockPos());
+
+        for (int i = 0; i < players.size(); i++) {
+            ServerPlayerEntity player = players.get(i);
+            teleport(player, world, origin.add((i % 4) * 2, 0, (i / 4) * 2));
+        }
+
+        removeOldBots(server);
+        spawnBots(world, origin);
+        taggedPlayers.clear();
+        assignPlayerRoles(players, server);
+        waitingPlayers.clear();
+        roundActive = true;
+        countdown = -1;
+        secondsLeft = ROUND_SECONDS;
+        tickCounter = 0;
+        server.getPlayerManager().broadcast(Text.literal(
+            "Nytherix Mystery | Round started! Survive for 3 minutes."), false);
+    }
+
+    private static void assignPlayerRoles(List<ServerPlayerEntity> players, MinecraftServer server) {
+        playerRoles.clear();
+        Collections.shuffle(players);
+        if (players.size() >= 2) {
+            playerRoles.put(players.get(0).getUuid(), Role.KILLER);
+            playerRoles.put(players.get(1).getUuid(), Role.DETECTIVE);
+            for (int i = 2; i < players.size(); i++) {
+                playerRoles.put(players.get(i).getUuid(), Role.INNOCENT);
+            }
+        }
+        for (ServerPlayerEntity player : players) {
+            Role role = playerRoles.get(player.getUuid());
+            player.sendMessage(Text.literal("Nytherix Mystery | Your role: " + role.name()), false);
+            if (role == Role.KILLER) {
+                player.getInventory().insertStack(new ItemStack(Items.STONE_SWORD));
+            } else if (role == Role.DETECTIVE) {
+                player.getInventory().insertStack(new ItemStack(Items.BOW));
+                player.getInventory().insertStack(new ItemStack(Items.ARROW, 8));
+            } else {
+                player.getInventory().insertStack(new ItemStack(Items.COMPASS));
+            }
+        }
+        server.getPlayerManager().broadcast(Text.literal(
+            "Nytherix Mystery | Roles assigned. The round is live!"), false);
+    }
+
+    private static void spawnBots(ServerWorld world, BlockPos origin) {
+        for (int i = 0; i < BOT_NAMES.length; i++) {
+            int dx = (i % 3) * 2 - 2;
+            int dz = (i / 3) * 3 + 2;
+            VillagerEntity bot = EntityType.VILLAGER.spawn(
+                world, origin.add(dx, 0, dz), SpawnReason.COMMAND);
+            if (bot != null) {
+                bot.setCustomName(Text.literal(BOT_NAMES[i]));
+                bot.setCustomNameVisible(true);
+                bot.setPersistent();
+            }
+        }
+    }
+
+    private static boolean isOurBot(VillagerEntity villager) {
+        return villager.getCustomName() != null &&
+            Arrays.asList(BOT_NAMES).contains(villager.getCustomName().getString());
+    }
+
+    private static void removeOldBots(MinecraftServer server) {
+        for (ServerWorld world : server.getWorlds()) {
+            for (VillagerEntity bot : world.getEntitiesByType(
+                EntityType.VILLAGER, entity -> isOurBot(entity))) {
+                bot.discard();
+            }
+        }
+    }
+
+    private static void finishRound(MinecraftServer server, String message) {
+        roundActive = false;
+        secondsLeft = 0;
+        countdown = -1;
+        tickCounter = 0;
+        taggedPlayers.clear();
+        playerRoles.clear();
+        removeOldBots(server);
+        if (lobbyPos != null && lobbyWorld != null) {
+            for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+                teleport(player, lobbyWorld, lobbyPos);
+            }
+        }
+        server.getPlayerManager().broadcast(Text.literal("Nytherix Mystery | " + message), false);
     }
 }
