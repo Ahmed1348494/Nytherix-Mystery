@@ -1,14 +1,14 @@
 # Nytherix Mystery
 
-## Version 0.8.0 (development build)
+## Version 0.8.1 (development build)
 - Minecraft Java 1.21.11, Fabric Loader 0.18.4, Java 21.
 - Lobby and arena coordinates are saved immediately and restored when the server starts.
 - Queue countdown starts when at least two players are queued; it cancels if the queue drops below the minimum.
 - Roles are assigned at round start: Killer, Detective, and Innocent.
-- Killer receives a stone sword; Detective receives a bow and arrows; Innocents receive a compass.
+- Round eliminations use close-range tagging; player damage is disabled while a round is active.
 - Six named vanilla villager NPCs chase eligible runners and tag them by proximity.
 - Tagged players are moved to spectator mode until the round ends; their prior game mode is restored.
-- The round ends when the killer is eliminated, all runners are tagged/eliminated, or the timer expires.
+- The round ends when the killer is tagged, all runners are tagged, or the timer expires.
 - Admin commands: `/nm status`, `/nm lobby set`, `/nm lobby join`, `/nm arena set`, `/nm queue join`, `/nm queue leave`, `/nm role`, `/nm start`, `/nm stop`.
 
 ## Current limitations
