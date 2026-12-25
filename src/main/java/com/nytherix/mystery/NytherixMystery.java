@@ -10,6 +10,7 @@ import net.minecraft.util.WorldSavePath;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.passive.VillagerEntity;
@@ -70,6 +71,16 @@ public final class NytherixMystery implements ModInitializer {
                 if (currentServer != null) checkRoundWinner(currentServer);
             }
         });
+        // Remove disconnected players from queues and round state immediately.
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayerEntity player = handler.getPlayer();
+            UUID playerId = player.getUuid();
+            waitingPlayers.remove(playerId);
+            taggedPlayers.remove(playerId);
+            previousGameModes.remove(playerId);
+            playerRoles.remove(playerId);
+            if (roundActive) checkRoundWinner(server);
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(NytherixMystery::loadLocations);
         ServerLifecycleEvents.SERVER_STOPPING.register(NytherixMystery::saveLocations);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -79,7 +90,7 @@ public final class NytherixMystery implements ModInitializer {
                         ? "Round active | " + secondsLeft + " seconds left"
                         : "Waiting players: " + waitingPlayers.size() + " | Countdown: " +
                             (countdown < 0 ? "off" : countdown + " seconds");
-                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.8.2 | " + state), false);
+                    context.getSource().sendFeedback(() -> Text.literal("Nytherix Mystery 0.8.3 | " + state), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(CommandManager.literal("lobby")
