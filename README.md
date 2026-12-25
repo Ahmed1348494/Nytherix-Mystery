@@ -10,7 +10,7 @@
 - Tagged players are moved to spectator mode until the round ends; their prior game mode is restored.
 - Disconnecting players are immediately removed from the queue and active round state; win conditions are recalculated so a disconnected role cannot stall a round.
 - The round ends when the killer is tagged, all runners are tagged, or the timer expires.
-- Admin commands: `/nm status`, `/nm lobby set`, `/nm lobby join`, `/nm arena set`, `/nm queue join`, `/nm queue leave`, `/nm role`, `/nm start`, `/nm stop`.
+- Operator-only commands (permission level 2): `/nm lobby set`, `/nm arena set`, `/nm start`, `/nm stop`. Player commands: `/nm status`, `/nm lobby join`, `/nm queue join`, `/nm queue leave`, `/nm role`.
 
 ## Current limitations
 This is still an early playable prototype, not a finished Murder Mystery 2 recreation. NPCs are vanilla villagers with names, not real player-model bots or custom skins. Advanced bot tactics beyond nearest-target pursuit, map voting, multiple finished maps, economy/shop, cosmetic skins, and full mobile-control testing are not implemented yet. A successful build confirms compilation only; in-game multiplayer behavior still needs testing.
